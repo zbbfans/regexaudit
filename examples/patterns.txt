@@ -1,0 +1,15 @@
+# A small corpus of representative patterns for `regexaudit check --stdin`.
+# One pattern per line; lines starting with '#' are skipped by humans but NOT by
+# the tool (the tool reads every non-empty line) — so feed a filtered file.
+(a+)+$
+(a*)*$
+(a|aa)+$
+(a|a?)+$
+(\w+\s?)+$
+(\d+|\w+)+$
+a+a+a+$
+a+b+c+$
+^[a-z]+@[a-z]+\.[a-z]+$
+^\d{4}-\d{2}-\d{2}$
+(foo|bar)+$
+^(?:[a-z0-9]+[-.])*[a-z0-9]+$
