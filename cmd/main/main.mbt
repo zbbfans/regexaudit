@@ -41,19 +41,22 @@ fn usage() -> String {
 }
 
 ///|
-/// Reads all of stdin as UTF-8 text.
+/// Reads all of stdin as UTF-8 text. Only available on targets that have a
+/// real stdin (wasm/native); callers pass `Some` text only where supported.
+#cfg(any(target="wasm", target="native"))
 async fn read_all_stdin() -> String {
   let bytes = @stdio.stdin.read_all()
   @utf8.decode_lossy(bytes)
 }
 
 ///|
-async fn main {
-  let args = @env.args()
+/// The CLI body, shared by every target. `stdin_text` is `None` when the
+/// target cannot read stdin; `--stdin` then reports an error.
+fn run_cli(raw_args : Array[String], stdin_text : String?) -> Unit {
   let argv : Array[String] = []
   let mut i = 1
-  while i < args.length() {
-    argv.push(args[i])
+  while i < raw_args.length() {
+    argv.push(raw_args[i])
     i = i + 1
   }
   // Drop a leading runner argument (the .wasm path) when present.
@@ -101,12 +104,18 @@ async fn main {
       j = j + 1
     }
     if stdin {
-      let text = read_all_stdin()
-      for line in text.split("\n") {
-        let l = line.trim().to_owned()
-        if !l.is_empty() {
-          patterns.push(l)
-        }
+      match stdin_text {
+        Some(text) =>
+          for line in text.split("\n") {
+            let l = line.trim().to_owned()
+            if !l.is_empty() {
+              patterns.push(l)
+            }
+          }
+        None =>
+          eprintln_err(
+            "regexaudit: --stdin is only supported on the wasm/native build; pass patterns as arguments",
+          )
       }
     }
     if patterns.length() == 0 {
@@ -154,4 +163,22 @@ fn put_explain(pattern : String) -> Unit {
       println(@lib.format_report(a))
     }
   }
+}
+
+///|
+#cfg(target="wasm")
+async fn main {
+  let args = @env.args()
+  let text = if args.contains("--stdin") {
+    Some(read_all_stdin())
+  } else {
+    None
+  }
+  run_cli(args, text)
+}
+
+///|
+#cfg(any(target="wasm-gc", target="js"))
+fn main {
+  run_cli(@env.args(), None)
 }

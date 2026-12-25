@@ -81,13 +81,13 @@ Verdict = exponential | polynomial | safe | unknown
 ### 作为 CLI
 
 ```bash
-# 分析单个模式
+# 分析单个模式（默认 wasm 目标，支持 --stdin）
 moon run cmd/main -- check '(a+)+$'
 
 # 多个模式
 moon run cmd/main -- check '(a+)+$' '^[a-z]+$'
 
-# 从 stdin 读，一行一个
+# 从 stdin 读，一行一个（wasm / native 目标）
 printf '(a+)+$\n^safe$\n' | moon run cmd/main -- check --stdin
 
 # 机器可读
@@ -95,6 +95,10 @@ moon run cmd/main -- check --json '(\\w+\\s?)+$'
 
 # 打印语法树 + 静态报告
 moon run cmd/main -- explain '(a|aa)+$'
+
+# 也可以跑在其它目标上（--stdin 在 wasm-gc / js 上不可用）
+moon run cmd/main --target wasm-gc -- check '(a+)+$'
+moon run cmd/main --target js -- check '(a+)+$'
 ```
 
 退出码：

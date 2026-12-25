@@ -14,7 +14,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
 
@@ -22,12 +21,7 @@ jobs:
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
       - name: moon version
-        run: |
-          moon version --all
-
-      - name: moon update
-        run: |
-          moon update
+        run: moon version --all
 
       - name: moon check
         run: moon check --deny-warn
@@ -38,9 +32,21 @@ jobs:
           git diff --exit-code
 
       - name: moon test
-        run: |
-          moon test --target wasm
+        run: moon test --target wasm
 
-      - name: CLI smoke test
+      - name: CLI smoke test (risky pattern exits 1)
+        shell: bash
         run: |
+          set +e
           moon run cmd/main --target wasm -- check '(a+)+$'
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit code 1, got $code"
+            exit 1
+          fi
+
+      - name: CLI JSON smoke test (safe pattern exits 0)
+        shell: bash
+        run: |
+          moon run cmd/main --target wasm -- check --json '^[a-z]+$'
