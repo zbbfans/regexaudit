@@ -1,0 +1,186 @@
+# regexaudit 设计说明
+
+本文解释 `regexaudit` 是怎么工作的、为什么这样分层，以及已知的边界。
+
+## 问题
+
+对一个回溯式正则引擎（JavaScript 的 `RegExp`、Python 的 `re`、PCRE 等），一个模式
+在**不匹配**的输入上可能要做指数多次回溯。经典例子 `^(a+)+$` 对 `"aaaa...a!"`
+（只有一个 `!`）来说，正向匹配在 `$` 处失败，于是引擎会尝试把 `a` 在 `+` 和 `+`
+之间所有可能的分配方式——共 `2^(n-1)` 种。
+
+判定一个模式是否有这种性质，不能只靠"看起来像"；要区分
+**指数**（致命）、**多项式**（慢但也许能接受）和 **线性**（安全）。
+
+## 三层流水线
+
+```
+pattern ──parse──▶ Node AST ──compile──▶ bytecode ──run──▶ steps
+                        │                                    │
+                        └──── static rules ──▶ findings      └── growth curve
+                                        │
+                                 verdict (exponential / polynomial / safe)
+```
+
+### 1. 解析（`parser.mbt` + `ast.mbt`）
+
+手写递归下降解析器，覆盖 ReDoS 分析需要的 ECMAScript 子集：
+
+| 语法 | AST 节点 |
+|---|---|
+| `a` `\n` `\x41` | `Char(ClassSpec)`（单码点区间） |
+| `.` `[a-z]` `[^...]` `\d` `\w` `\s` | `Char(ClassSpec)`（区间集合 + 取反） |
+| `ab` | `Seq` |
+| `a\|b` | `Alt` |
+| `*` `+` `?` `{m,n}` 及惰性 | `Repeat(RepeatSpec)` |
+| `( )` `(?: )` | `Group` |
+| `^` `$` `\b` `\B` | 各一节点 |
+| `(?= )` `(?! )` `(?<= )` `(?<! )` | `Lookaround` |
+| `\1` | `Backref` |
+
+**字符类用有序区间集合表示**。`ClassSpec { ranges, negated }`：取反类在需要时
+`positive_ranges()` 求补集（相对于 `0..0x10FFFF`）。`normalize_ranges` 会把重叠/相邻
+区间合并，`ranges_overlap` 用双指针做 O(m+n) 交集判断——静态规则全靠它。
+
+**每个节点带 `start`/`end`**（码点偏移），finding 的定位就来自这里。
+
+### 2. 字节码编译器（`matcher.mbt`）
+
+把 AST 编译为线性指令序列：
+
+```
+Char(ClassSpec)   吃一个字符
+Split(a, b)       分支：先试 a，再把 b 入栈
+Jump(t)           跳转
+AnchorStart/End   ^ $
+WordBoundary      位置零宽判断
+Match             成功
+Noop              近似占位（lookaround / backref）
+```
+
+- `Alt(a|b|c)` 编译成嵌套 `Split` + `Jump`，保持"先试左边"的语义。
+- `{m,n}` 有上限：`min` 最多展开 64 份，额外份数用嵌套可选实现。
+- `*` / `+` 编译成 `Split → body → Jump` 循环。
+- `Lookaround`/`Backref` 无法用这条指令集精确表达，标 `approximate = true`
+  并编成 `Noop`：**步数结论仅供参考**，但静态规则照常工作。
+
+### 3. 回溯 VM（`matcher.mbt`）
+
+用显式栈模拟递归回溯：
+
+```moonbit
+let stack : Array[(Int, Int)] = []
+stack.push((0, start))
+while stack.length() > 0 {
+  let (pc, pos) = stack.pop().unwrap()
+  steps = steps + 1
+  if steps > budget { return RunResult::budget(steps) }
+  match insts[pc] {
+    Split(a, b) => { stack.push((b, pos)); stack.push((a, pos)) }
+    ...
+  }
+}
+```
+
+三种模式：
+
+- `run_at(prog, input, start, budget)` — 固定起点；
+- `search(prog, input, budget)` — 从 0 到 `len` 逐个起点（对应 `RegExp.test` 的
+  非 sticky 语义）；
+- `count_steps(pattern, s, budget)` — 语法糖。
+
+**步数是确定性的**：同输入同模式永远同一步数，不依赖时间或机器。
+
+### 4. 静态规则（`analysis.mbt`）
+
+三条规则，都基于"是否存在可自由切分的歧义"：
+
+**`nested-quantifier`** — 量词内部还有量词，且内部量词的首字符集合与
+量词体（body）的首字符集合有交集：
+
+```
+(a+)+     outer repeat, body = Group(Seq([a+, ...]))
+          trailing_repeat(body) 找到 a+ → first_ranges(a+) ∩ first_ranges(body) = {a} ✔
+```
+
+比较"内层可吃字符"和"整个 body 的首字符"是关键：`(a+b)+` 里 body 首字符是
+`a`，没有内层尾随量词（`b` 是固定字面量），所以不报——虽然这个模式仍然
+有 **O(n²)** 的退化，但由探测层负责。
+
+**`ambiguous-alternation`** — 量词内部的选择分支首字符集合两两重叠：
+
+```
+(a|aa)+   a 与 aa 的首字符都是 a → 报
+(a|b)+    a 与 b 不交 → 不报
+```
+
+**`adjacent-quantifiers`** — 同一个 `Seq` 里相邻的量词，前者的首字符集合与
+后者的首字符集合相交：
+
+```
+a+a+      → 报
+\d+\w+    → 报（\d ⊂ \w）
+a+b+      → 不报
+```
+
+### 5. 动态探测（`probe.mbt`）
+
+静态规则会误报也会漏报，所以再实测：
+
+1. **取样输入**：从 AST 里收集字符类的代表码点（每个类最多 2 个），再加上
+   `!` 和 `a`；尾部尝试 `""`、`"!"`、`"a!"` 三种。
+2. **长度阶梯**：`[6, 8, 10, 12, 14, 16]`。
+3. 每个 `(symbol, tail, n)` 跑一次 `search`，取该 `n` 下**最坏**的步数。
+4. 预算 `200 000` 步/次；一旦超预算就记录 `exhausted = true`。
+5. **增长指数**：
+
+   ```
+   e = ln(steps_last / steps_first) / ln(n_last / n_first)
+   ```
+
+6. **判定**：`e ≥ 2.8` 或 `exhausted` → exponential；`e ≥ 1.3` → polynomial；否则 safe。
+
+阈值为什么是 2.8？实验校准：一个真正指数的模式在 `n` 翻倍时步数涨 4 倍以上，
+用第一个和最后一个点算出的指数会在 5–10；二次型（`a+a+`）在 2 名左右，
+线性型在 1 以下。2.8 在两者之间留了缓冲。
+
+**静态与动态的组合**：若静态命中 `critical`（nested-quantifier）而探测判
+safe/polynomial，仍然判 **exponential**——因为小 `n` 的探测可能因取样不足漏报。
+
+### 6. 判定合成（`analyzer.mbt`）
+
+```moonbit
+let verdict =
+  if has_critical { probe_verdict |> map(Safe | Polynomial -> Exponential) }
+  else { probe_verdict }
+```
+
+## 已知限制
+
+- **零宽断言 / 反向引用**被近似成 `Noop`。含这类结构的模式，动态结论不可靠；
+  建议看静态 findings。
+- **没有 flag 语义**：`i`（忽略大小写）、`m`（多行）、`s`（dotAll）都未建模。
+  若用户的空间依赖它们，结论可能偏保守。
+- **`\p{...}` / `v` flag** 未支持，解析器把它当普通转义并可能报错。
+- **探测是启发式**：它从模式的字符类取样，无法穷举所有"killer 输入"。静态规则是
+  补充，两者都不保证完备。
+- **多项式与指数的边界**依赖阈值，非常小的 `n` 分布可能分错。
+
+## 为什么不用宿主的正则引擎？
+
+Node 的 `RegExp` 能做"计时"实验，但：(1) 不同 V8 版本行为不同；(2) 计时受机器
+抖动影响，不可复现；(3) MoonBit 的 wasm 目标里没有 JS `RegExp`。把整个引擎
+用 MoonBit 写掉，才能得到**确定性步数**并且跨 target。
+
+## 代码地图
+
+```
+ast.mbt        ClassSpec（区间集合）、Node/NodeKind、nullable、first_ranges
+parser.mbt     Result[Node, RegexError]，递归下降
+matcher.mbt    Program / Inst / compile / run_at / search
+analysis.mbt   Severity、Verdict、Finding、ProbePoint/ProbeResult/Analysis、三条静态规则
+probe.mbt      ProbeConfig、probe()、classify_probe()
+analyzer.mbt   analyze() / is_vulnerable() / summary_line()
+tree.mbt       print_tree / format_tree
+display.mbt    format_report / format_json
+```
