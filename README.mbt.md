@@ -20,8 +20,8 @@ Findings:
       hint:    Collapse the nested quantifier, or require a disjoint separator after the inner match.
 
 Growth probe (steps vs input length):
-  n=6   steps=1584
-  n=8   steps=6547
+  n=6  steps=1584
+  n=8  steps=6547
   n=10  steps=26482
   n=12  steps=106317
   n=14  steps=200001  (budget exhausted)
