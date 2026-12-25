@@ -14,5 +14,5 @@
   `exponential` / `polynomial` / `safe` 判定。
 - CLI：`check`（文本 / JSON、`--stdin`）、`explain`、`version`，以及 0/1/2 退出码。
 - 文本报告与 JSON 报告。
-- 13 个单元测试。
+- 23 个单元测试（含白盒测试）。
 - README 与 CI。
