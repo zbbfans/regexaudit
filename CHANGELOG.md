@@ -1,0 +1,18 @@
+# 更新记录
+
+## 0.1.0 — 2026-12-25
+
+首个可用版本。
+
+### 新增
+
+- 递归下降正则解析器，覆盖 ECMAScript 子集：选择、分组、零宽断言、量词（含惰性）、
+  字符类与字符类转义、锚点、常见转义、反向引用。
+- 回溯虚拟机（字节码编译），带指令级步数计数与硬步数预算。
+- 静态规则三条：`nested-quantifier`、`ambiguous-alternation`、`adjacent-quantifiers`。
+- 动态探测：按模式自身字符类取样，测量步数对输入长度的增长指数，给出
+  `exponential` / `polynomial` / `safe` 判定。
+- CLI：`check`（文本 / JSON、`--stdin`）、`explain`、`version`，以及 0/1/2 退出码。
+- 文本报告与 JSON 报告。
+- 13 个单元测试。
+- README 与 CI。

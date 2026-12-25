@@ -1,0 +1,198 @@
+// Generated file, DON'T EDIT IT
+package "regexaudit/regexaudit"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn analyze(String) -> Analysis
+
+pub fn classify_probe(ProbeResult?) -> Verdict
+
+pub fn compile(Node) -> Program
+
+pub fn count_steps(String, String, Int32) -> RunResult raise RegexError
+
+pub fn first_ranges(Node) -> Array[(Int32, Int32)]
+
+pub fn format_finding_line(String, Finding) -> String
+
+pub fn format_json(Analysis) -> String
+
+pub fn format_report(Analysis) -> String
+
+pub fn format_tree(String) -> String?
+
+pub fn is_vulnerable(String) -> Bool
+
+pub fn node_kind_name(Node) -> String
+
+pub fn node_source(String, Node) -> String
+
+pub fn normalize_ranges(Array[(Int32, Int32)]) -> Array[(Int32, Int32)]
+
+pub fn nullable(Node) -> Bool
+
+pub fn parse_pattern(String) -> Node raise RegexError
+
+pub fn probe(Node, ProbeConfig) -> ProbeResult
+
+pub fn ranges_overlap(Array[(Int32, Int32)], Array[(Int32, Int32)]) -> Bool
+
+pub fn run_at(Program, Array[Char], Int32, Int32) -> RunResult
+
+pub fn search(Program, Array[Char], Int32) -> RunResult
+
+pub fn static_analysis(Node) -> Array[Finding]
+
+pub fn summary_line(Analysis) -> String
+
+pub fn try_parse_pattern(String) -> Result[Node, RegexError]
+
+pub fn union_ranges(Array[(Int32, Int32)], Array[(Int32, Int32)]) -> Array[(Int32, Int32)]
+
+// Errors
+pub suberror RegexError {
+  UnexpectedChar(Char, Int32)
+  UnexpectedEnd(Int32)
+  UnclosedGroup(Int32)
+  UnclosedClass(Int32)
+  NothingToRepeat(Int32)
+  BadQuantifier(Int32)
+  InvalidRange(Int32)
+  InvalidEscape(Char, Int32)
+  TooNested
+}
+pub fn RegexError::message(Self) -> String
+
+// Types and methods
+pub struct Analysis {
+  pattern : String
+  findings : Array[Finding]
+  verdict : Verdict
+  probe : ProbeResult?
+}
+
+pub struct ClassSpec {
+  ranges : Array[(Int32, Int32)]
+  negated : Bool
+}
+pub fn ClassSpec::digit() -> Self
+pub fn ClassSpec::dot() -> Self
+pub fn ClassSpec::literal(Char) -> Self
+pub fn ClassSpec::matches(Self, Int32) -> Bool
+pub fn ClassSpec::negate(Self) -> Self
+pub fn ClassSpec::new(Array[(Int32, Int32)], Bool) -> Self
+pub fn ClassSpec::positive_ranges(Self) -> Array[(Int32, Int32)]
+pub fn ClassSpec::space() -> Self
+pub fn ClassSpec::word() -> Self
+
+pub struct Finding {
+  rule : String
+  severity : Severity
+  start : Int32
+  end : Int32
+  message : String
+  suggestion : String
+}
+pub fn Finding::new(String, Severity, Int32, Int32, String, String) -> Self
+
+pub enum Inst {
+  Char(ClassSpec)
+  Split(Int32, Int32)
+  Jump(Int32)
+  AnchorStart
+  AnchorEnd
+  WordBoundary
+  NotWordBoundary
+  Match
+  Noop
+}
+
+pub struct Node {
+  kind : NodeKind
+  start : Int32
+  end : Int32
+}
+pub fn Node::new(NodeKind, Int32, Int32) -> Self
+
+pub enum NodeKind {
+  Empty
+  Char(ClassSpec)
+  AnchorStart
+  AnchorEnd
+  WordBoundary
+  NotWordBoundary
+  Seq(Array[Node])
+  Alt(Array[Node])
+  Repeat(RepeatSpec)
+  Group(Node)
+  Lookaround(Node, Bool, Bool)
+  Backref(Int32)
+}
+
+pub struct ProbeConfig {
+  lengths : Array[Int32]
+  budget : Int32
+  max_witnesses : Int32
+}
+pub fn ProbeConfig::default() -> Self
+
+pub struct ProbePoint {
+  n : Int32
+  steps : Int32
+  exhausted : Bool
+}
+
+pub struct ProbeResult {
+  witness : String
+  points : Array[ProbePoint]
+  exponent : Double
+  exhausted : Bool
+}
+
+pub struct Program {
+  insts : Array[Inst]
+  approximate : Bool
+  groups : Int32
+}
+pub fn Program::new(Array[Inst], Bool, Int32) -> Self
+
+pub struct RepeatSpec {
+  body : Node
+  min : Int32
+  max : Int32?
+  non_greedy : Bool
+}
+pub fn RepeatSpec::new(Node, Int32, Int32?, Bool) -> Self
+
+pub struct RunResult {
+  matched : Bool
+  match_start : Int32?
+  steps : Int32
+  budget_exhausted : Bool
+}
+pub fn RunResult::budget(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Critical
+  High
+  Medium
+}
+pub fn Severity::label(Self) -> String
+pub fn Severity::weight(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Verdict {
+  Safe
+  Polynomial
+  Exponential
+  Unknown
+}
+pub fn Verdict::label(Self) -> String
+
+// Type aliases
+
+// Traits
