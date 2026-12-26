@@ -176,11 +176,13 @@ println(@regexaudit.format_json(a))
 ├── matcher.mbt      # 字节码编译 + 回溯 VM + 步数计数
 ├── analysis.mbt     # 静态规则（3 条）+ Finding/Severity/Verdict 类型
 ├── probe.mbt        # 动态探测（输入取样 + 增长指数）
-├── analyzer.mbt     # 总入口 analyze()
+├── analyzer.mbt     # 总入口 analyze() / analyze_with_config()
 ├── tree.mbt         # 语法树打印
 ├── display.mbt      # 文本报告 / JSON 输出
 ├── cmd/main/        # CLI
-└── *_test.mbt       # 单元测试
+├── examples/        # 可运行的示例语料
+├── docs/            # 规则参考、设计说明、项目申报书
+└── *_test.mbt       # 单元测试与回归语料
 ```
 
 ## 测试
@@ -190,7 +192,14 @@ moon test --target wasm
 ```
 
 覆盖：解析（基本结构、量词、错误）、静态规则、VM 匹配、步数增长、
-JSON 输出格式、错误信息可读性。
+JSON 输出格式、错误信息可读性、探测配置，以及一份 verdict 回归语料
+（指数 / 多项式 / 安全三组模式 + finding 区间断言）。当前 36 个测试。
+
+## 文档
+
+- [docs/RULES.md](docs/RULES.md) —— 三条静态规则的触发条件、例子和改写建议
+- [docs/DESIGN.md](docs/DESIGN.md) —— 解析器、VM、探测算法的设计说明
+- [docs/APPLICATION.md](docs/APPLICATION.md) —— 黑客松项目申报书
 
 ## 许可
 
@@ -198,7 +207,7 @@ Apache-2.0。见 [LICENSE](LICENSE)。
 
 ## 备注
 
-- 项目处于早期阶段（v0.1.0）；接口可能变化。
+- 项目处于早期阶段（v0.2.0）；接口可能变化。
 - 已知限制：反向引用/零宽断言在 VM 中被近似为 `Noop`，这些模式会标记 `approximate`。
   对这类模式，静态规则仍然会跑，但动态结论仅供参考。
 - 欢迎提 Issue 和 PR。
