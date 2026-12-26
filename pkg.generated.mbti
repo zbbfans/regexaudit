@@ -8,6 +8,8 @@ import {
 // Values
 pub fn analyze(String) -> Analysis
 
+pub fn analyze_with_config(String, ProbeConfig) -> Analysis
+
 pub fn classify_probe(ProbeResult?) -> Verdict
 
 pub fn compile(Node) -> Program
@@ -23,6 +25,8 @@ pub fn format_json(Analysis) -> String
 pub fn format_report(Analysis) -> String
 
 pub fn format_tree(String) -> String?
+
+pub fn is_finitely_bounded(Node) -> Bool
 
 pub fn is_vulnerable(String) -> Bool
 
@@ -138,6 +142,9 @@ pub struct ProbeConfig {
   max_witnesses : Int32
 }
 pub fn ProbeConfig::default() -> Self
+pub fn ProbeConfig::new(Array[Int32], Int32, Int32) -> Self
+pub fn ProbeConfig::with_budget(Self, Int32) -> Self
+pub fn ProbeConfig::with_lengths(Self, Array[Int32]) -> Self
 
 pub struct ProbePoint {
   n : Int32

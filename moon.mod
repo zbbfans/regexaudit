@@ -1,10 +1,10 @@
 name = "regexaudit/regexaudit"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "README.mbt.md"
 
-repository = "https://github.com/regexaudit/regexaudit"
+repository = "https://github.com/zbbfans/regexaudit"
 
 license = "Apache-2.0"
 

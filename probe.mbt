@@ -17,6 +17,34 @@ pub fn ProbeConfig::default() -> ProbeConfig {
 }
 
 ///|
+/// Builds a probe configuration with an explicit shape.
+pub fn ProbeConfig::new(
+  lengths : Array[Int32],
+  budget : Int32,
+  max_witnesses : Int32,
+) -> ProbeConfig {
+  { lengths, budget, max_witnesses, }
+}
+
+///|
+/// Returns a copy with a different per-point step budget.
+pub fn ProbeConfig::with_budget(
+  self : ProbeConfig,
+  budget : Int32,
+) -> ProbeConfig {
+  ProbeConfig::new(self.lengths, budget, self.max_witnesses)
+}
+
+///|
+/// Returns a copy with a different set of input lengths.
+pub fn ProbeConfig::with_lengths(
+  self : ProbeConfig,
+  lengths : Array[Int32],
+) -> ProbeConfig {
+  ProbeConfig::new(lengths, self.budget, self.max_witnesses)
+}
+
+///|
 /// A candidate alphabet symbol: a character that the pattern is likely to
 /// consume.
 priv struct Symbol {

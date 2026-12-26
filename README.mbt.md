@@ -66,6 +66,11 @@ WAF 规则、表单校验里非常常见，但手写正则的人通常看不出�
   - 否则 → **safe**
 
 步数预算是硬上限（默认 200 000 步/次），所以**再坏的正则也不会把分析器挂住**。
+预算和探测长度都可以通过 CLI 调：`check --budget 50000 --lengths 8,12,16 ...`，
+或者用库里的 `@regexaudit.analyze_with_config` 与 `ProbeConfig::new` 自定义。
+
+**有限量词不算风险**：如果模式里所有量词都有有限上界（没有 `*`、`+`、`{m,}`），
+那最坏情况就是线性的（每个位置只是常数次尝试），分析器直接判 safe、不再探测。
 
 ### 3. 判定
 
@@ -93,6 +98,9 @@ printf '(a+)+$\n^safe$\n' | moon run cmd/main -- check --stdin
 # 机器可读
 moon run cmd/main -- check --json '(\\w+\\s?)+$'
 
+# 调探测参数（步数预算 / 输入长度）
+moon run cmd/main -- check --budget 50000 --lengths 8,12,16 '(a+)+$'
+
 # 打印语法树 + 静态报告
 moon run cmd/main -- explain '(a|aa)+$'
 
@@ -118,6 +126,10 @@ match a.verdict {
   Exponential => println("危！")
   _ => ()
 }
+
+// 自定义探测预算 / 长度
+let cfg = @regexaudit.ProbeConfig::new([4, 8, 12], 100000, 8)
+let b = @regexaudit.analyze_with_config("(a+)+$", cfg)
 
 // 只做静态规则
 let node = @regexaudit.parse_pattern("(\\w+\\s?)+$")

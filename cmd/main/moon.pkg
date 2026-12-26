@@ -1,6 +1,7 @@
 import {
   "regexaudit/regexaudit" @lib,
   "moonbitlang/core/env",
+  "moonbitlang/core/string",
 }
 
 #cfg(any(target="wasm", target="native"))

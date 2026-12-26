@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.2.0 — 2026-12-26
+
+### 新增
+
+- `analyze_with_config` 与 `ProbeConfig::new` / `with_budget` / `with_lengths`：
+  调用方可以自定义步数预算和探测用的输入长度。
+- CLI 选项 `check --budget N`、`check --lengths a,b,c`，非法值以退出码 2 报错。
+- 有限上界量词（没有 `*`、`+`、`{m,}`）直接判为线性 safe，不再让小 `n` 下的
+  有限量词展开看起来像多项式增长。
+
 ## 0.1.0 — 2026-12-25
 
 首个可用版本。

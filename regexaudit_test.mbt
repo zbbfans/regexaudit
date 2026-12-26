@@ -92,3 +92,55 @@ test "regex error message is readable" {
     Ok(_) => fail("expected a parse error")
   }
 }
+
+///|
+test "analyze_with_config uses custom probe lengths" {
+  let config = @regexaudit.ProbeConfig::new([4, 8], 5000, 4)
+  let a = @regexaudit.analyze_with_config("^[a-z]+$", config)
+  match a.probe {
+    Some(p) => {
+      assert_eq(p.points.length(), 2)
+      assert_eq(p.points[0].n, 4)
+      assert_eq(p.points[1].n, 8)
+    }
+    None => fail("expected a probe result")
+  }
+}
+
+///|
+test "a tiny budget marks the probe exhausted" {
+  let config = @regexaudit.ProbeConfig::new([4, 8, 10], 30, 4)
+  let a = @regexaudit.analyze_with_config("^[a-z]+$", config)
+  match a.probe {
+    Some(p) => assert_true(p.exhausted)
+    None => fail("expected a probe result")
+  }
+}
+
+///|
+test "probe config copy helpers keep the other fields" {
+  let config = @regexaudit.ProbeConfig::default()
+    .with_budget(1234)
+    .with_lengths([5, 7])
+  assert_eq(config.budget, 1234)
+  assert_eq(config.lengths.length(), 2)
+  assert_eq(config.max_witnesses, 24)
+}
+
+///|
+test "bounded quantifiers are linear" {
+  let a = @regexaudit.analyze("a{1,20}b")
+  assert_eq(a.verdict, Safe)
+  assert_true(a.probe is None)
+}
+
+///|
+test "is_finitely_bounded detects unbounded repeats" {
+  assert_true(
+    @regexaudit.is_finitely_bounded(@regexaudit.parse_pattern("a{2,5}b{0,3}")),
+  )
+  assert_false(@regexaudit.is_finitely_bounded(@regexaudit.parse_pattern("a+")))
+  assert_false(
+    @regexaudit.is_finitely_bounded(@regexaudit.parse_pattern("(ab){2,}")),
+  )
+}

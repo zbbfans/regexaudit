@@ -241,6 +241,32 @@ pub fn nullable(node : Node) -> Bool {
 }
 
 ///|
+/// True when every quantifier in `node` has a finite upper bound, i.e. there
+/// is no `*`, `+` or `{m,}` anywhere. Such a pattern can only do a constant
+/// amount of backtracking per input position, so its growth is linear.
+pub fn is_finitely_bounded(node : Node) -> Bool {
+  match node.kind {
+    Repeat(rs) =>
+      match rs.max {
+        None => false
+        Some(_) => is_finitely_bounded(rs.body)
+      }
+    Group(inner) => is_finitely_bounded(inner)
+    Lookaround(inner, _, _) => is_finitely_bounded(inner)
+    Seq(xs) | Alt(xs) => {
+      let mut all = true
+      for x in xs {
+        if !is_finitely_bounded(x) {
+          all = false
+        }
+      }
+      all
+    }
+    _ => true
+  }
+}
+
+///|
 /// The set of code points that can start a match of `node` (a conservative
 /// over-approximation: ignores anchors' zero-width behaviour).
 pub fn first_ranges(node : Node) -> Array[(Int32, Int32)] {
