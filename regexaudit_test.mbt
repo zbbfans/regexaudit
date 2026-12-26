@@ -144,3 +144,13 @@ test "is_finitely_bounded detects unbounded repeats" {
     @regexaudit.is_finitely_bounded(@regexaudit.parse_pattern("(ab){2,}")),
   )
 }
+
+///|
+test "nested quantifier behind a nullable suffix is detected" {
+  let a = @regexaudit.analyze("(\\w+\\s?)+$")
+  assert_true(a.findings.any(fn(f) { f.rule == "nested-quantifier" }))
+  let b = @regexaudit.analyze("(a+b?)+$")
+  assert_true(b.findings.any(fn(f) { f.rule == "nested-quantifier" }))
+  let c = @regexaudit.analyze("(a+b)+$")
+  assert_false(c.findings.any(fn(f) { f.rule == "nested-quantifier" }))
+}

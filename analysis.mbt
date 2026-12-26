@@ -121,7 +121,9 @@ fn contains_repeat(node : Node) -> Bool {
 }
 
 ///|
-/// The trailing quantifier of a sequence, skipping nullable items.
+/// The trailing quantifier of a sequence, skipping nullable items: an optional
+/// suffix like `b?` does not force a boundary after an iteration, so the
+/// quantifier before it still controls where the next iteration starts.
 fn trailing_repeat(node : Node) -> Node? {
   match node.kind {
     Repeat(_) => Some(node)
@@ -131,17 +133,12 @@ fn trailing_repeat(node : Node) -> Node? {
       let mut i = xs.length() - 1
       while i >= 0 {
         let x = xs[i]
-        match trailing_repeat(x) {
-          Some(r) => {
-            result = Some(r)
-            break
-          }
-          None => ()
-        }
-        if !nullable(x) {
+        if nullable(x) {
+          i = i - 1
+        } else {
+          result = trailing_repeat(x)
           break
         }
-        i = i - 1
       }
       result
     }
