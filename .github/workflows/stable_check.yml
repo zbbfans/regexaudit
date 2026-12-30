@@ -26,6 +26,9 @@ jobs:
       - name: moon check
         run: moon check --deny-warn
 
+      - name: moon build
+        run: moon build --target wasm
+
       - name: format diff
         run: |
           moon fmt
@@ -33,6 +36,10 @@ jobs:
 
       - name: moon test
         run: moon test --target wasm
+
+      - name: runnable example
+        shell: bash
+        run: bash examples/demo.sh
 
       - name: CLI smoke test (risky pattern exits 1)
         shell: bash

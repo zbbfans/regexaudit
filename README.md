@@ -1,5 +1,7 @@
 # regexaudit
 
+[![check](https://github.com/zbbfans/regexaudit/actions/workflows/stable_check.yml/badge.svg)](https://github.com/zbbfans/regexaudit/actions/workflows/stable_check.yml)
+
 **一个用 MoonBit 写的 ReDoS（灾难性回溯）分析器：静态规则 + 动态探测，双管齐下。**
 
 > 给一个正则表达式，告诉你它会不会把线上服务拖死、是哪一段导致的、以及怎么改。
@@ -83,6 +85,32 @@ Verdict = exponential | polynomial | safe | unknown
 
 ## 安装与使用
 
+### 环境要求
+
+- MoonBit 工具链，`moonc` ≥ 1.0.0-rc3（本项目用 v1.0.0-rc3+59b6157b9 开发）
+- 不需要任何第三方包；库可编译到 wasm / wasm-gc / js，CLI 另支持 native
+
+### 获取代码
+
+```bash
+git clone https://github.com/zbbfans/regexaudit.git
+cd regexaudit
+moon check
+moon test --target wasm
+```
+
+想在自己的 MoonBit 项目里当库使用，可以从 mooncakes.io 引入：
+
+```bash
+moon add zbbfans/regexaudit@0.2.0
+```
+
+```moonbit nocheck
+let a = @regexaudit.analyze("(a+)+$")
+```
+
+包页面：<https://mooncakes.io/docs/zbbfans/regexaudit>
+
 ### 作为 CLI
 
 ```bash
@@ -116,6 +144,17 @@ moon run cmd/main --target js -- check '(a+)+$'
 | 0 | 没有找到灾难性回溯 |
 | 1 | 发现风险（exponential / polynomial） |
 | 2 | 用法错误或解析错误 |
+
+### 运行示例
+
+仓库自带一份示例语料 `examples/patterns.txt` 和一个可直接运行的脚本：
+
+```bash
+bash examples/demo.sh
+```
+
+脚本把示例语料喂给 `check --stdin`，并检查输出里确实出现了 `Verdict: exponential`。
+`examples/README.md` 列出了每条模式对应的预期 verdict。
 
 ### 作为库
 

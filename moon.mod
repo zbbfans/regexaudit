@@ -1,4 +1,4 @@
-name = "regexaudit/regexaudit"
+name = "zbbfans/regexaudit"
 
 version = "0.2.0"
 

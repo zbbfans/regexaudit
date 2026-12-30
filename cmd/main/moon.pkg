@@ -1,5 +1,5 @@
 import {
-  "regexaudit/regexaudit" @lib,
+  "zbbfans/regexaudit" @lib,
   "moonbitlang/core/env",
   "moonbitlang/core/string",
 }
