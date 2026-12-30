@@ -240,6 +240,7 @@ JSON 输出格式、错误信息可读性、探测配置，以及一份 verdict 
 - [docs/RULES.md](docs/RULES.md) —— 三条静态规则的触发条件、例子和改写建议
 - [docs/DESIGN.md](docs/DESIGN.md) —— 解析器、VM、探测算法的设计说明
 - [docs/APPLICATION.md](docs/APPLICATION.md) —— 黑客松项目申报书
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) —— 验收自查（9 条要求逐条对照）
 
 ## 许可
 
