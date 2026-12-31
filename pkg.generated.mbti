@@ -112,6 +112,8 @@ pub enum Inst {
   NotWordBoundary
   Match
   Noop
+  Mark(Int32)
+  Progress(Int32, Int32)
 }
 
 pub struct Node {
@@ -163,8 +165,9 @@ pub struct Program {
   insts : Array[Inst]
   approximate : Bool
   groups : Int32
+  loops : Int32
 }
-pub fn Program::new(Array[Inst], Bool, Int32) -> Self
+pub fn Program::new(Array[Inst], Bool, Int32, Int32) -> Self
 
 pub struct RepeatSpec {
   body : Node

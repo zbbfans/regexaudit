@@ -16,6 +16,14 @@ pub enum Inst {
   NotWordBoundary
   Match
   Noop
+  /// Save the current position as the mark of an unbounded loop. Runs once
+  /// per loop iteration, right before the body.
+  Mark(Int32)
+  /// End of an unbounded-loop iteration: go back to the loop head only when
+  /// the body moved forward, otherwise fall through to the loop exit. This
+  /// is the zero-width-progress guard that ECMAScript engines also have, and
+  /// it stops `(a?)+`-style bodies from looping forever on empty matches.
+  Progress(Int32, Int32)
 }
 
 ///|
@@ -26,6 +34,8 @@ pub struct Program {
   approximate : Bool
   /// Number of capturing groups in the pattern.
   groups : Int32
+  /// Number of unbounded loops (slots used by `Mark` / `Progress`).
+  loops : Int32
 }
 
 ///|
@@ -33,8 +43,9 @@ pub fn Program::new(
   insts : Array[Inst],
   approximate : Bool,
   groups : Int32,
+  loops : Int32,
 ) -> Program {
-  { insts, approximate, groups, }
+  { insts, approximate, groups, loops, }
 }
 
 ///|
@@ -42,14 +53,15 @@ priv struct Compiler {
   insts : Array[Inst]
   mut approximate : Bool
   mut groups : Int32
+  mut loops : Int32
 }
 
 ///|
 pub fn compile(node : Node) -> Program {
-  let c = Compiler::{ insts: [], approximate: false, groups: 0, }
+  let c = Compiler::{ insts: [], approximate: false, groups: 0, loops: 0, }
   c.compile_node(node)
   ignore(c.emit(Match))
-  Program::new(c.insts, c.approximate, c.groups)
+  Program::new(c.insts, c.approximate, c.groups, c.loops)
 }
 
 ///|
@@ -173,11 +185,16 @@ fn Compiler::compile_star(
   body : Node,
   non_greedy : Bool,
 ) -> Unit {
+  let loop_id = self.loops
+  self.loops = self.loops + 1
   let start = self.insts.length()
   let split_idx = self.emit(Split(-1, -1))
   let body_start = self.insts.length()
+  ignore(self.emit(Mark(loop_id)))
   self.compile_node(body)
-  ignore(self.emit(Jump(start)))
+  // If the body matched empty, record the exit instead of jumping back to the
+  // loop head; this mirrors the empty-match guard of real regex engines.
+  ignore(self.emit(Progress(loop_id, start)))
   let after = self.insts.length()
   if non_greedy {
     self.patch(split_idx, Split(after, body_start))
@@ -213,12 +230,12 @@ pub fn run_at(
   budget : Int32,
 ) -> RunResult {
   let insts = program.insts
-  let stack : Array[(Int32, Int32)] = []
-  stack.push((0, start))
+  let stack : Array[(Int32, Int32, Array[Int32])] = []
+  stack.push((0, start, Array::make(program.loops, 0)))
   let mut steps = 0
   let len = input.length()
   while stack.length() > 0 {
-    let (pc, pos) = stack.pop().unwrap()
+    let (pc, pos, marks) = stack.pop().unwrap()
     steps = steps + 1
     if steps > budget {
       return RunResult::budget(steps)
@@ -236,30 +253,41 @@ pub fn run_at(
         }
       Char(spec) =>
         if pos < len && spec.matches(input[pos].to_int()) {
-          stack.push((pc + 1, pos + 1))
+          stack.push((pc + 1, pos + 1, marks))
         }
       Split(a, b) => {
-        stack.push((b, pos))
-        stack.push((a, pos))
+        stack.push((b, pos, marks))
+        stack.push((a, pos, marks))
       }
-      Jump(t) => stack.push((t, pos))
-      AnchorStart => if pos == 0 { stack.push((pc + 1, pos)) }
-      AnchorEnd => if pos == len { stack.push((pc + 1, pos)) }
+      Jump(t) => stack.push((t, pos, marks))
+      AnchorStart => if pos == 0 { stack.push((pc + 1, pos, marks)) }
+      AnchorEnd => if pos == len { stack.push((pc + 1, pos, marks)) }
       WordBoundary => {
         let before_word = pos > 0 && is_word_char(input[pos - 1])
         let after_word = pos < len && is_word_char(input[pos])
         if before_word != after_word {
-          stack.push((pc + 1, pos))
+          stack.push((pc + 1, pos, marks))
         }
       }
       NotWordBoundary => {
         let before_word = pos > 0 && is_word_char(input[pos - 1])
         let after_word = pos < len && is_word_char(input[pos])
         if before_word == after_word {
-          stack.push((pc + 1, pos))
+          stack.push((pc + 1, pos, marks))
         }
       }
-      Noop => stack.push((pc + 1, pos))
+      Noop => stack.push((pc + 1, pos, marks))
+      Mark(id) => {
+        let next = marks.copy()
+        next[id] = pos
+        stack.push((pc + 1, pos, next))
+      }
+      Progress(id, target) =>
+        if pos > marks[id] {
+          stack.push((target, pos, marks))
+        } else {
+          stack.push((pc + 1, pos, marks))
+        }
     }
   }
   { matched: false, match_start: None, steps, budget_exhausted: false, }

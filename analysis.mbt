@@ -149,15 +149,23 @@ fn trailing_repeat(node : Node) -> Node? {
 ///|
 /// Quantifiers nested inside quantifiers whose iteration boundaries can be
 /// repartitioned (the classic `(a+)+` shape).
+///
+/// Two conditions keep the rule from firing on deterministic shapes:
+///   * the outer quantifier must be unbounded (`*`, `+`, `{m,}`);
+///   * the inner quantifier must be able to take more than one length
+///     (`*`, `+`, or `{m,n}` with `m != n`).
+/// `(a{1})+`, `(a{2})+` or `(a+){2}` repeat a fixed amount of work per
+/// iteration, so there is nothing to backtrack over.
 fn nested_repeat_candidates(node : Node) -> Array[(Node, Node)] {
   let out : Array[(Node, Node)] = []
   match node.kind {
     Repeat(rs) => {
       let body = rs.body
-      if contains_repeat(body) {
+      if outer_is_unbounded(rs) && contains_repeat(body) {
         match trailing_repeat(body) {
           Some(inner) =>
-            if ranges_overlap(first_ranges(inner), first_ranges(body)) {
+            if nested_inner_can_vary(inner) &&
+              ranges_overlap(first_ranges(inner), first_ranges(body)) {
               out.push((node, inner))
             }
           None => ()
@@ -187,9 +195,18 @@ fn nested_repeat_candidates(node : Node) -> Array[(Node, Node)] {
 }
 
 ///|
+/// True when the repeat has no finite upper bound (`*`, `+`, `{m,}`).
+fn outer_is_unbounded(rs : RepeatSpec) -> Bool {
+  match rs.max {
+    None => true
+    Some(_) => false
+  }
+}
+
+///|
 /// Alternations whose branches can consume the same text, restricted to
-/// alternations that sit inside a quantifier (only there can they multiply the
-/// number of backtracking paths).
+/// alternations that sit inside an unbounded quantifier (only there can they
+/// multiply the number of backtracking paths without bound).
 fn ambiguous_alt_in_repeat(node : Node, in_repeat : Bool) -> Array[Node] {
   let out : Array[Node] = []
   match node.kind {
@@ -220,10 +237,12 @@ fn ambiguous_alt_in_repeat(node : Node, in_repeat : Bool) -> Array[Node] {
         }
       }
     }
-    Repeat(rs) =>
-      for y in ambiguous_alt_in_repeat(rs.body, true) {
+    Repeat(rs) => {
+      let next_in_repeat = in_repeat || outer_is_unbounded(rs)
+      for y in ambiguous_alt_in_repeat(rs.body, next_in_repeat) {
         out.push(y)
       }
+    }
     Group(inner) =>
       for y in ambiguous_alt_in_repeat(inner, in_repeat) {
         out.push(y)
@@ -250,6 +269,22 @@ fn is_variable_repeat(node : Node) -> Bool {
       match rs.max {
         None => true
         Some(m) => m != rs.min
+      }
+    _ => false
+  }
+}
+
+///|
+/// The inner quantifier of a nested-quantifier candidate must be able to
+/// consume different amounts, and at least 2 characters in some match.
+/// Fixed counts (`a{1}`, `a{2}`) are deterministic, and a lone optional
+/// (`a?`) is stopped by the empty-match guard, so neither can split a run.
+fn nested_inner_can_vary(node : Node) -> Bool {
+  match node.kind {
+    Repeat(rs) =>
+      match rs.max {
+        None => true
+        Some(m) => m > 1 && m != rs.min
       }
     _ => false
   }

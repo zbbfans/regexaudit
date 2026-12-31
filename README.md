@@ -80,8 +80,9 @@ WAF 规则、表单校验里非常常见，但手写正则的人通常看不出�
 Verdict = exponential | polynomial | safe | unknown
 ```
 
-静态命中的 `critical` 结构与探测结果互相印证：如果静态有 critical 但探测是 safe，
-仍判 exponential（避免小 n 采样偏差漏报）。
+静态命中的 `critical` 结构与探测结果互相印证。**verdict 只由探测得到的步数增长决定**，
+findings 负责解释「哪里可疑、怎么改」。像 `^(a{1})+$` 这种内外层都是固定次数的线性
+模式判 `safe`（退出码 0）；旧版本曾把静态 critical 强行升级成 `exponential`，已修正。
 
 ## 安装与使用
 
@@ -102,7 +103,7 @@ moon test --target wasm
 想在自己的 MoonBit 项目里当库使用，可以从 mooncakes.io 引入：
 
 ```bash
-moon add zbbfans/regexaudit@0.2.0
+moon add zbbfans/regexaudit@0.2.1
 ```
 
 ```moonbit nocheck
@@ -233,7 +234,7 @@ moon test --target wasm
 
 覆盖：解析（基本结构、量词、错误）、静态规则、VM 匹配、步数增长、
 JSON 输出格式、错误信息可读性、探测配置，以及一份 verdict 回归语料
-（指数 / 多项式 / 安全三组模式 + finding 区间断言）。当前 36 个测试。
+（指数 / 多项式 / 安全三组模式 + finding 区间断言）。当前 37 个测试。
 
 ## 文档
 
@@ -248,7 +249,7 @@ Apache-2.0。见 [LICENSE](LICENSE)。
 
 ## 备注
 
-- 项目处于早期阶段（v0.2.0）；接口可能变化。
+- 项目处于早期阶段（v0.2.1）；接口可能变化。
 - 已知限制：反向引用/零宽断言在 VM 中被近似为 `Noop`，这些模式会标记 `approximate`。
   对这类模式，静态规则仍然会跑，但动态结论仅供参考。
 - 欢迎提 Issue 和 PR。

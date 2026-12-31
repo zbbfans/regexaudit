@@ -8,7 +8,7 @@
 //   regexaudit version
 
 ///|
-const VERSION : String = "0.2.0"
+const VERSION : String = "0.2.1"
 
 ///|
 fn version() -> String {

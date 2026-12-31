@@ -10,8 +10,8 @@
 | 4 | README：目标、安装方式、用法、示例，可复现 | `README.md` 含项目目标、环境要求、`git clone` / `moon add` 两种安装方式、CLI 与库用法、示例运行方法；本文档末尾给出完整复现命令。 |
 | 5 | CI 覆盖检查、构建、测试 | `.github/workflows/stable_check.yml`：Linux / macOS / Windows 三平台，依次运行 `moon check --deny-warn`、`moon build --target wasm`、`moon fmt` + `git diff --exit-code`、`moon test --target wasm`、`examples/demo.sh` 与 CLI 冒烟测试。 |
 | 6 | 至少一个可运行示例 | `examples/patterns.txt` + `examples/demo.sh`；`examples/README.md` 写明每条模式的预期结论。 |
-| 7 | 测试覆盖核心路径 | 36 个测试：解析器、三条静态规则、回溯 VM 的匹配/拒绝、步数计数、探测配置、有限量词、nullable 后缀、JSON 输出、错误信息，以及一组 verdict 回归语料。 |
-| 8 | 发布到 mooncakes.io | **`zbbfans/regexaudit` v0.2.0**，<https://mooncakes.io/docs/zbbfans/regexaudit>。已在一个独立临时项目里用 `moon add zbbfans/regexaudit@0.2.0` 验证可以正常引用并通过测试。 |
+| 7 | 测试覆盖核心路径 | 37 个测试：解析器、三条静态规则、回溯 VM 的匹配/拒绝、步数计数、探测配置、有限量词、nullable 后缀、JSON 输出、错误信息，以及一组 verdict 回归语料。 |
+| 8 | 发布到 mooncakes.io | **`zbbfans/regexaudit` v0.2.1**，<https://mooncakes.io/docs/zbbfans/regexaudit>。已在一个独立临时项目里用 `moon add zbbfans/regexaudit@0.2.1` 验证可以正常引用并通过测试。 |
 | 9 | OSI 认可许可证 | **Apache-2.0**（`LICENSE`）。规则思路参考了公开资料，但未移植或复制其他项目代码。 |
 
 ## 复现步骤
@@ -32,7 +32,7 @@ moon run cmd/main --target wasm -- check '(a+)+$'
 ## 作为依赖使用
 
 ```bash
-moon add zbbfans/regexaudit@0.2.0
+moon add zbbfans/regexaudit@0.2.1
 ```
 
 ```moonbit

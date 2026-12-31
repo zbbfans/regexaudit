@@ -89,6 +89,11 @@ while stack.length() > 0 {
   非 sticky 语义）；
 - `count_steps(pattern, s, budget)` — 语法糖。
 
+**零宽循环保护**：`*` / `+` 编译时会在 body 前后各插一条 `Mark(id)` / `Progress(id)`。
+若一次迭代没有让位置前进（如 `(a?)+` 里 `a?` 匹配空），`Progress` 不再跳回循环头，
+而是走循环出口——这与 ECMAScript 的「空匹配不重复」规则一致，避免 VM 因空循环而
+无意义地烧完预算。步数表里每多一条指令都会计数，这不影响「增长形状」的判断。
+
 **步数是确定性的**：同输入同模式永远同一步数，不依赖时间或机器。
 
 ### 4. 静态规则（`analysis.mbt`）
@@ -96,12 +101,24 @@ while stack.length() > 0 {
 三条规则，都基于"是否存在可自由切分的歧义"：
 
 **`nested-quantifier`** — 量词内部还有量词，且内部量词的首字符集合与
-量词体（body）的首字符集合有交集：
+量词体（body）的首字符集合有交集，**同时**满足两个条件：
+
+- 外层量词没有有限上界（`*`、`+`、`{m,}`）；
+- 内层量词可以取不止一个长度（`*`、`+`，或 `{m,n}` 且 `m != n`），且最大长度大于 1。
 
 ```
 (a+)+     outer repeat, body = Group(Seq([a+, ...]))
           trailing_repeat(body) 找到 a+ → first_ranges(a+) ∩ first_ranges(body) = {a} ✔
+(a{1})+   内层是固定 1 次，没有可切分的歧义 → 不报
+(a+){1}   外层是固定 1 次 → 不报
+(a+){2}   外层有上界，最坏是多项式 → 不报（由探测层判定）
+(a?){2}   同上；单次可选不足以造成指数切分
+^(a{1})+$  → safe，CI 退出码 0
 ```
+
+`(a{1})+` 曾经被误判为 exponential：旧规则只要看到嵌套的 `Repeat` 就报 critical，
+再由 analyzer 强行升成 exponential。现在两条条件缺一不可，判定只由探测结果给出
+（见 §6），可以避免这类「结构像但其实是线性」的误报。
 
 `trailing_repeat` 会跳过可空的后缀：`(\w+\s?)+` 的 `\s?` 可以不匹配，
 真正控制边界的是它前面的 `\w+`，所以也命中。
@@ -110,11 +127,12 @@ while stack.length() > 0 {
 `a`，没有内层尾随量词（`b` 是固定字面量），所以不报——虽然这个模式仍然
 有 **O(n²)** 的退化，但由探测层负责。
 
-**`ambiguous-alternation`** — 量词内部的选择分支首字符集合两两重叠：
+**`ambiguous-alternation`** — 分支首字符集合两两重叠，且该选择处于**无上界**的量词内：
 
 ```
 (a|aa)+   a 与 aa 的首字符都是 a → 报
 (a|b)+    a 与 b 不交 → 不报
+(a|aa){1} 固定 1 次，线性 → 不报
 ```
 
 **`adjacent-quantifiers`** — 同一个 `Seq` 里相邻的量词，前者的首字符集合与
@@ -150,16 +168,20 @@ a+b+      → 不报
 用第一个和最后一个点算出的指数会在 5–10；二次型（`a+a+`）在 2 名左右，
 线性型在 1 以下。2.8 在两者之间留了缓冲。
 
-**静态与动态的组合**：若静态命中 `critical`（nested-quantifier）而探测判
-safe/polynomial，仍然判 **exponential**——因为小 `n` 的探测可能因取样不足漏报。
-
 ### 6. 判定合成（`analyzer.mbt`）
 
 ```moonbit
-let verdict =
-  if has_critical { probe_verdict |> map(Safe | Polynomial -> Exponential) }
-  else { probe_verdict }
+let pr = probe(node, config)
+let verdict = classify_probe(Some(pr))
 ```
+
+**verdict 完全由实测的步数增长决定**，静态 findings 只作为「哪里有可疑结构」的解释和
+改写建议，不再把安全/多项式的探测结果强行升级成 exponential。
+
+早期版本曾用「静态 critical ⇒ exponential」兜底，用来防止小 `n` 采样漏报；但它会把
+`^(a{1})+$`、`^(a?)+$` 这类线性模式判成指数风险（`(a{1})+$` 的步数曲线实测是线性的），
+而且退出码 1 会误伤 CI。现在改为：结构可疑仍会给出 critical 级 finding，
+最终「是否 exponential」以测出来的增长曲线为准。
 
 ## 已知限制
 

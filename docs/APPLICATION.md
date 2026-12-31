@@ -28,7 +28,7 @@ regexaudit 是一个用 MoonBit 从零实现的正则表达式 ReDoS（灾难性
 - 三条静态规则：`nested-quantifier`、`ambiguous-alternation`、`adjacent-quantifiers`；
 - 动态探测：按模式自身字符类取样，计算步数增长指数，给出 exponential / polynomial / safe 判定；可用 `--budget`、`--lengths` 调整探测参数；
 - CLI：`check`（文本 / JSON / stdin）、`explain`、`version`，退出码 0/1/2；支持 wasm / wasm-gc / js 三个后端；
-- 工程质量：36 个测试（黑盒 + 白盒 + verdict 回归语料），GitHub Actions 在 Linux / macOS / Windows 上执行检查、格式化和测试。
+- 工程质量：37 个测试（黑盒 + 白盒 + verdict 回归语料），GitHub Actions 在 Linux / macOS / Windows 上执行检查、格式化和测试。
 
 ## 6. 是否为原创项目、移植项目或参考已有开源项目
 

@@ -10,64 +10,83 @@
 | `message` | 为什么可疑 |
 | `suggestion` | 怎么改 |
 
-静态规则是**启发式**：命中说明结构可疑，不等于一定会爆炸。
-最终 verdict 由静态规则 + 动态探测共同决定（见 README 的「判定」一节）。
+静态规则是**启发式**：命中说明结构可疑，不等于实际会有指数级回溯。
+最终 verdict（`safe` / `polynomial` / `exponential`）由动态探测测出的步数增长决定，
+findings 只用于解释「哪里可疑、怎么改」。
 
 ---
 
 ## 1. `nested-quantifier`（critical）
 
-**条件**：某个量词的 body 里还有量词，且「body 的最后一个量词的首字符集合」与
-「整个 body 的首字符集合」有交集。
+**条件**（三条同时满足）：
 
-**为什么**：内层量词可以吃的字符，外层也能吃；当一次匹配失败需要回溯时，
-同一个字符可以分配给内层或外层，切分方式随重复次数增长。
+1. 外层量词没有有限上界（`*`、`+`、`{m,}`）；
+2. body 里存在「尾随量词」——从末尾向前跳过可空片段后遇到的量词；
+3. 该尾随量词可变长（`*`、`+`、`{m,n}` 且 `m != n`，且最大长度 > 1），并且它的
+   首字符集合与整个 body 的首字符集合有交集。
+
+**为什么**：内层量词可以吃的字符，外层也能吃；匹配失败需要回溯时，同一个字符可以
+分配给内层或外层，切分方式随重复次数增长。但如果内层是固定的 `{1}` / `{2}`，
+或者外层只有固定次数，就没有「可自由切分」的余地，不应报。
 
 **例子**
 
 ```
-(a+)+$        命中：内层 a+ 与 body 首字符 {a} 相交
-(a+)*$        命中
+(a+)+$        命中：外层 +，内层 a+ 可变长，首字符 {a} 相交
 (a*)*$        命中
-(a?)+$        命中
-(\w+\s?)+$    命中：尾随的 \s? 与 body 首字符 \w 相交
+(a+)*$        命中
+(\w+\s?)+$    命中：\s? 可空会被跳过，尾随量词是 \w+
+(a{1,2})+$    命中：内层可匹配 1 或 2 个 a，外层无上界
+(a+b?)+$      命中：b? 可空会被跳过，尾随量词是 a+
+(a{1})+$      不命中：内层是固定 1 次，等价于 a+
+(a+){1}$      不命中：外层是固定 1 次
+(a+){2}$      不命中：外层有上界，最坏是多项式
+(a?)+$        不命中：内层最大只吃 1 个字符；空迭代会被引擎的零宽保护停下
 (a+b)+$       不命中：body 以不可空的 b 结尾，没有尾随量词可重排
-(a+b?)+$      命中：b? 可空，尾随量词仍是 a+
 ```
 
-**改法**:
-- 合并嵌套量词：`(a+)+` → `a+`
-- 或加不可省的分隔符：`(a+;)+`
-- 或限制内层长度 / 用原子组 (JS 不支持 atomic groups… PCRE does). Keep simple.
-
-Also mention `(a{1,20})+`? bounded outer + unbounded inner... `a{1,20}` finite but inner repeat with max finite; hmm `nested-quantifier` would still fire? `contains_repeat(body)` true, trailing_repeat returns the `a{1,20}` repeat; first_ranges overlap → hit. But verdict: `is_finitely_bounded(node)` false because outer `+`; probe would classify? `(a{1,20})+$` — can match a's many ways → exponential-ish? likely. Fine not mention.
+**改法**：合并嵌套量词（`(a+)+` → `a+`），或在每轮迭代后加不可省的分隔符
+（`(a+;)+`），或限制内层能匹配的长度。
 
 ## 2. `ambiguous-alternation`（high）
 
-**条件**：`Alt` 位于量词内部，且至少两条分支的 `first_ranges`（首字符集合）相交。
+**条件**：`Alt` 位于一个**无上界**的量词内部，且至少两条分支的首字符集合相交。
 
-例子: `(a|aa)+$` (a vs aa), `(a|a?)+$`, `(\d+|\w+)+$` (digit is in word), `(a|a)+$`.
+**例子**
 
-不命中: `(a|b)+$`, `(ab|cd)+`, `(foo|bar)+`.
+```
+(a|aa)+$      命中：a 与 aa 首字符都是 a
+(a|a?)+$      命中
+(\d+|\w+)+$   命中：\d ⊂ \w
+(a|a)+$       命中
+(a|b)+$       不命中：a 与 b 不相交
+(a|aa){1}$    不命中：固定 1 次，不会反复选择
+(a|aa){3}$    不命中：固定次数，最多是常数级开销
+(foo|bar)+$   不命中
+```
 
-**为什么**：两条分支都能从同一字符开始 → 失败/回溯时必须两种都试。
-在量词内部时，选择点会在每次迭代重复。
+**为什么**：两条分支都能从同一字符开始 → 失败/回溯时必须两种都试；处在无上界的
+量词里时，这个选择点会在每次迭代重复，组合数随之爆炸。
 
 **改法**：让分支首字符集合不相交；或把最长分支放前面（只能减少部分代价，不能根治）；
-或改成不需要歧义的模式。
+或改写成不需要歧义的模式。
 
 ## 3. `adjacent-quantifiers`（medium）
 
-**条件**：同一 `Seq` 中相邻的两个「可变」量词（上界为空或 `max != min`），
-且首字符集合相交。
+**条件**：同一个 `Seq` 中相邻的两个可变长量词，其首字符集合有交集。
 
-例子: `a+a+$`、`a+b+c+$`（a 与 b 不相交，不命中——实际上这属于 unanchored 扫描的多项式）、
-`\w+\w+`、`\d+\w+`.
+**例子**
 
-Hmm wait: `a+b+c+$` — adjacent pairs (a+, b+) disjoint; (b+, c+) disjoint → no findings. Good.
-`a+a+$` hit. `\w+\w+` hit. `\d+\w+` hit.
+```
+a+a+$     命中
+\w+\w+    命中
+\d+\w+    命中（\d ⊂ \w）
+a+b+$     不命中：首字符集合不相交
+a{1}a{1}  不命中：固定次数的量词不算可变长
+```
 
-**为什么**：两个量词的边界可以滑动；第一个可以多吃或少吃，第二个相应变化。
+**为什么**：两个量词的边界可以滑动；第一个多吃一个，第二个就少吃一个，回溯时要
+枚举这些切分。
 
 **改法**：合并成一个量词，或在中间加不同字符的分隔符。
 
@@ -76,7 +95,7 @@ Hmm wait: `a+b+c+$` — adjacent pairs (a+, b+) disjoint; (b+, c+) disjoint → 
 ## 读 finding
 
 ```
-$ regexaudit explain '(a|aa)+$'
+$ moon run cmd/main --target wasm -- explain '(a|aa)+$'
 ...
 Findings:
   high: Alternation branches overlap inside a quantifier: ...
@@ -84,6 +103,10 @@ Findings:
       hint:    Make the branches disjoint, ...
 ```
 
-`pattern:` 那一行是从原 pattern 里按 `start`/`end` 切出来的片段（`ast` 的偏移）。
+`pattern:` 那一行是从原 pattern 里按 `start`/`end` 切出来的片段。
 
-`--json` 输出里，`findings[]` 有同样的字段，便于脚本处理。
+`--json` 输出里，`findings[]` 有相同字段，便于脚本处理：
+
+```json
+{"rule":"nested-quantifier","severity":"critical","start":0,"end":5,"message":"...","suggestion":"..."}
+```

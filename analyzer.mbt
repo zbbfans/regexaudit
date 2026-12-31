@@ -33,17 +33,8 @@ pub fn analyze_with_config(pattern : String, config : ProbeConfig) -> Analysis {
         // artifact, not backtracking blow-up.
         { pattern, findings, verdict: Safe, probe: None, }
       } else {
-        let has_critical = findings.any(fn(f) { f.severity == Critical })
         let pr = probe(node, config)
-        let probe_verdict = classify_probe(Some(pr))
-        let verdict = if has_critical {
-          match probe_verdict {
-            Safe | Polynomial => Exponential
-            other => other
-          }
-        } else {
-          probe_verdict
-        }
+        let verdict = classify_probe(Some(pr))
         { pattern, findings, verdict, probe: Some(pr), }
       }
     }
